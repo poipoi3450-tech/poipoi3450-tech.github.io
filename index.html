@@ -117,10 +117,16 @@
 <div id="sheetWrap">
   <div style="max-width:680px;margin:0 auto;padding:10px 14px;" class="no-print">
     <button class="primary" id="btnPrint" type="button">PDFで保存（印刷）</button>
+    <button class="add" id="btnShareImg" type="button">画像で送る（AirDropなど）</button>
     <button class="add" id="btnCloseSheet" type="button">閉じる</button>
   </div>
   <div style="max-width:760px;margin:0 auto;padding:0 14px 30px;">
     <div id="sheet"></div>
+  </div>
+  <div id="imgOverlay" class="no-print" style="display:none;max-width:760px;margin:0 auto;padding:0 14px 30px;">
+    <div style="background:#fff;border-radius:8px;padding:12px 14px;" class="note">共有画面が出ない場合は、この画像を長押しして保存し、写真アプリからAirDropで送れます。</div>
+    <img id="shareImg" style="width:100%;border:1px solid #ddd;border-radius:8px;margin-top:10px;background:#fff;" alt="住宅ローン借入試算書の画像">
+    <button class="add" id="btnCloseImg" type="button">画像を閉じる</button>
   </div>
 </div>
 <script>
@@ -400,10 +406,164 @@ function renderSheet() {
     '<div style="text-align:right;margin-top:18px;">藤絹商事株式会社</div>';
 }
 
+
+function wrapLines(x, str, maxW) {
+  var lines = [], cur = "", i, ch;
+  for (i = 0; i < str.length; i++) {
+    ch = str.charAt(i);
+    if (ch === "\n") { lines.push(cur); cur = ""; continue; }
+    if (cur !== "" && x.measureText(cur + ch).width > maxW) { lines.push(cur); cur = ch; }
+    else cur += ch;
+  }
+  if (cur !== "") lines.push(cur);
+  return lines;
+}
+
+function buildSheetCanvas() {
+  var c = lastCalc; if (!c) return null;
+  var now = new Date();
+  var dateStr = now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日";
+  var capTermLabel = c.forty ? "40年返済（" + c.months40 + "回）" : "最長 " + fmtTerm(c.monthsLong) + "（" + c.monthsLong + "回）";
+  var validLoans = c.loans.filter(function (l) { return l.monthly > 0; });
+
+  var W = 1240, HBIG = 2600;
+  var cv = document.createElement("canvas"); cv.width = W; cv.height = HBIG;
+  var x = cv.getContext("2d");
+  x.fillStyle = "#ffffff"; x.fillRect(0, 0, W, HBIG);
+  x.fillStyle = "#1a1a1a";
+  var M = 76, CW = W - M * 2;
+  var y = 96;
+  function font(px, bold) { x.font = (bold ? "700 " : "") + px + "px -apple-system, 'Hiragino Kaku Gothic ProN', sans-serif"; }
+  function center(str, px, bold) { font(px, bold); x.textAlign = "center"; x.fillText(str, W / 2, y); y += px + 18; }
+  function section(str) { y += 16; font(31, true); x.textAlign = "left"; x.fillText(str, M, y); y += 24; }
+  function para(str, px, lh, color) {
+    font(px, false); x.fillStyle = color || "#1a1a1a"; x.textAlign = "left";
+    var ls = wrapLines(x, str, CW), i;
+    for (i = 0; i < ls.length; i++) { y += lh; x.fillText(ls[i], M, y - 8); }
+    y += 8; x.fillStyle = "#1a1a1a";
+  }
+  function table(cols, rows, px) {
+    var rowH = px + 24;
+    rows.forEach(function (r, ri) {
+      var cx = M;
+      r.forEach(function (cell, ci) {
+        font(px, ri === 0);
+        x.textAlign = cols[ci].align;
+        var tx = cols[ci].align === "right" ? cx + cols[ci].w - 8 : cx + 8;
+        x.fillText(String(cell), tx, y + rowH - 16);
+        cx += cols[ci].w;
+      });
+      y += rowH;
+      x.strokeStyle = "#dddddd"; x.lineWidth = 1; x.beginPath(); x.moveTo(M, y); x.lineTo(W - M, y); x.stroke();
+    });
+    y += 8;
+  }
+
+  center("住宅ローン借入試算書", 46, true);
+  center(dateStr, 26, false);
+  center("ストックランド不動産（藤絹商事株式会社）", 26, false);
+  y += 4;
+  x.strokeStyle = "#cccccc"; x.beginPath(); x.moveTo(M, y); x.lineTo(W - M, y); x.stroke(); y += 10;
+
+  var loanLines;
+  if (validLoans.length === 0) loanLines = ["なし"];
+  else {
+    loanLines = validLoans.map(function (l) { return (l.name || "ローン") + "：月々" + yen(l.monthly) + (l.years ? "（残り約" + l.years + "年）" : "（残り年数 未入力）"); });
+    loanLines.push("合計：月々" + yen(c.loanMonthlyTotal) + "（それぞれの残りの返済期間だけ差し引いて計算しています）");
+  }
+  var infoRows = [
+    ["お客様", c.name ? c.name + " 様" : "―"],
+    ["年齢", c.age !== null ? c.age + "歳" : "―"],
+    ["年収", c.incomeMan.toLocaleString("ja-JP") + "万円"],
+    ["毎月の返済可能額", yen(c.capacity) + "（返済負担率" + c.burden + "%）"],
+    ["他のローン", loanLines.join("\n")]
+  ];
+  infoRows.forEach(function (r) {
+    font(27, false); x.textAlign = "left";
+    x.fillText(r[0], M + 8, y + 38);
+    var ls = wrapLines(x, r[1], CW - 330), yy = y, i;
+    for (i = 0; i < ls.length; i++) { yy += 40; x.fillText(ls[i], M + 330, yy - 2); }
+    y = Math.max(y + 54, yy + 12);
+    x.strokeStyle = "#dddddd"; x.beginPath(); x.moveTo(M, y); x.lineTo(W - M, y); x.stroke();
+  });
+  y += 6;
+
+  section("計算条件");
+  para("借入可能額は審査金利" + c.screening + "%で逆算／返済額は金利" + c.rate + "%・固定として計算／元利均等返済／ボーナス返済なし／完済時年齢" + c.payoff + "歳まで", 26, 38);
+
+  section("借入可能額の目安");
+  table([{ w: CW * 0.6, align: "left" }, { w: CW * 0.4, align: "right" }],
+    [["期間", "金額"], [capTermLabel, manYen(c.cap)]], 27);
+  if (!c.forty) para("完済時年齢までに収まる最長期間で計算しているため、40年ローンは組めない計算です。", 23, 34, "#666666");
+
+  section("融資希望金額（" + manYen(c.loan) + "）の場合の返済額");
+  var colsDef = [{ w: 300, align: "left" }];
+  var restW = (CW - 300) / c.terms.length;
+  c.terms.forEach(function () { colsDef.push({ w: restW, align: "right" }); });
+  var headRow = [""]; c.terms.forEach(function (t) { headRow.push(t.label + "ローン（" + t.months + "回）"); });
+  var rRows = [headRow,
+    ["毎月の返済額"].concat(c.terms.map(function (t) { return yen(monthlyPayment(c.loan, c.rate, t.months)); })),
+    ["総返済額"].concat(c.terms.map(function (t) { return yen(monthlyPayment(c.loan, c.rate, t.months) * t.months); })),
+    ["うち利息"].concat(c.terms.map(function (t) { return yen(monthlyPayment(c.loan, c.rate, t.months) * t.months - c.loan); }))];
+  table(colsDef, rRows, 26);
+
+  section("各社の金利と返済額の目安");
+  var bCols = [{ w: 268, align: "left" }, { w: 130, align: "right" }, { w: 210, align: "right" }, { w: 210, align: "right" }, { w: 140, align: "right" }, { w: 130, align: "right" }];
+  var bRows = [["金融機関", "変動金利", "35年 月々", (c.forty ? "40年" : "最長") + " 月々", "10年固定", "フラット35"]];
+  RATES.forEach(function (r) {
+    if (r.variable === null) {
+      bRows.push([r.name + (r.teiritsu ? "（定率型）" : ""), "未確認", "―", "―",
+        r.fixed10 !== null ? r.fixed10.toFixed(2) + "%" : "―", r.flat35 !== null ? r.flat35.toFixed(2) + "%" : "―"]);
+    } else {
+      bRows.push([r.name + (r.teiritsu ? "（定率型）" : ""), r.variable.toFixed(2) + "%",
+        yen(monthlyPayment(c.loan, r.variable, c.months35)),
+        c.dual ? yen(monthlyPayment(c.loan, r.variable, c.monthsLong)) : "―",
+        r.fixed10 !== null ? r.fixed10.toFixed(2) + "%" : "―",
+        r.flat35 !== null ? r.flat35.toFixed(2) + "%" : "―"]);
+    }
+  });
+  table(bCols, bRows, 24);
+
+  var bankNotes = RATES.filter(function (r) { return r.note; }).map(function (r) { return r.name + "：" + r.note; }).join(" ");
+  var bankDates = RATES.map(function (r) { return r.name + "：" + r.date; }).join("／");
+  para("変動金利をそのまま固定として計算した目安です。金利情報の出典：" + RATE_LABEL + "　金利確認日：" + bankDates + (bankNotes ? "　" + bankNotes : ""), 22, 33, "#666666");
+  para("この試算は目安であり、実際の借入可能額・返済額は金融機関の審査により変わります。変動金利は将来変わることがあります。", 22, 33, "#666666");
+  y += 12;
+  font(27, false); x.textAlign = "right"; x.fillText("藤絹商事株式会社", W - M, y + 28); y += 40;
+
+  var outH = Math.min(Math.max(Math.ceil(y + 50), 1754), HBIG);
+  var out = document.createElement("canvas"); out.width = W; out.height = outH;
+  var ox = out.getContext("2d");
+  ox.fillStyle = "#ffffff"; ox.fillRect(0, 0, W, outH);
+  ox.drawImage(cv, 0, 0);
+  return out;
+}
+
+function shareSheetImage() {
+  var cv = buildSheetCanvas();
+  if (!cv) return;
+  function showFallback() {
+    $("shareImg").src = cv.toDataURL("image/png");
+    $("imgOverlay").style.display = "block";
+    $("imgOverlay").scrollIntoView({ behavior: "smooth" });
+  }
+  if (cv.toBlob) {
+    cv.toBlob(function (blob) {
+      if (!blob) { showFallback(); return; }
+      var file = new File([blob], "住宅ローン借入試算書.png", { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).catch(function () {});
+      } else showFallback();
+    }, "image/png");
+  } else showFallback();
+}
+
 $("btnAddLoan").addEventListener("click", function () { addLoanRow(); });
 $("btnCond").addEventListener("click", function () { $("condPanel").classList.toggle("open"); });
 $("inBurden").addEventListener("input", function () { burdenTouched = true; });
 $("btnPrint").addEventListener("click", function () { renderSheet(); window.print(); });
+$("btnShareImg").addEventListener("click", function () { renderSheet(); shareSheetImage(); });
+$("btnCloseImg").addEventListener("click", function () { $("imgOverlay").style.display = "none"; });
 $("btnCloseSheet").addEventListener("click", function () { $("sheetWrap").classList.remove("open"); });
 document.addEventListener("input", function (e) {
   if (e.target && e.target.id === "inLoanAmount") return;
