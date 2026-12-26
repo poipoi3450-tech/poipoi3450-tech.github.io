@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="住宅ローン試算">
+<title>住宅ローン借入シミュレーター</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; background: #f4f5f7; color: #1a1a1a; }
+  #app { max-width: 680px; margin: 0 auto; padding: 16px 14px 40px; }
+  h1 { font-size: 24px; margin: 10px 0 16px; }
+  .card { background: #fff; border-radius: 14px; padding: 18px 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .card h2 { font-size: 17px; margin: 0 0 14px; }
+  label { display: block; font-size: 14px; color: #444; margin: 12px 0 6px; }
+  input { width: 100%; font-size: 17px; padding: 12px; border: 1px solid #d5d8dc; border-radius: 10px; background: #fbfbfc; }
+  input:focus { outline: 2px solid #2563eb; background: #fff; }
+  .row2 { display: flex; gap: 12px; }
+  .row2 > div { flex: 1; }
+  .loan-row { border: 1px solid #e3e5e8; border-radius: 10px; padding: 10px 12px 12px; margin-top: 10px; }
+  .loan-row .del { float: right; color: #c0392b; background: none; border: none; font-size: 14px; cursor: pointer; }
+  button.add { width: 100%; margin-top: 12px; padding: 12px; font-size: 15px; background: #eef1f4; border: 1px solid #d5d8dc; border-radius: 10px; cursor: pointer; }
+  .cond-toggle { color: #b8860b; font-size: 15px; background: none; border: none; padding: 6px 0; cursor: pointer; }
+  .cond { display: none; }
+  .cond.open { display: block; }
+  .big { font-size: 30px; font-weight: 700; }
+  .cap-label { color: #555; font-size: 14px; margin-top: 4px; }
+  .loan-cards { display: flex; gap: 12px; flex-wrap: wrap; }
+  .loan-card { flex: 1 1 200px; border: 1px solid #e3e5e8; border-radius: 12px; padding: 14px; }
+  .loan-card .term { font-weight: 700; font-size: 16px; }
+  .loan-card .monthly { font-size: 24px; font-weight: 700; margin: 8px 0 4px; }
+  .loan-card .sub { color: #555; font-size: 13px; line-height: 1.7; }
+  .tag { display: inline-block; background: #2563eb; color: #fff; font-size: 11px; border-radius: 6px; padding: 1px 7px; margin-left: 6px; vertical-align: middle; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { border-bottom: 1px solid #e3e5e8; padding: 8px 6px; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: #555; font-weight: 600; }
+  .bank-date { color: #888; font-size: 11.5px; }
+  .note { color: #666; font-size: 12.5px; line-height: 1.7; margin-top: 10px; }
+  button.primary { width: 100%; padding: 14px; font-size: 16px; font-weight: 700; background: #2563eb; color: #fff; border: none; border-radius: 10px; cursor: pointer; }
+  .empty { color: #555; line-height: 1.8; }
+  #sheetWrap { display: none; }
+  #sheetWrap.open { display: block; }
+  #sheet { background: #fff; padding: 28px 26px; border-radius: 8px; }
+  #sheet h2 { text-align: center; font-size: 20px; margin: 0 0 4px; }
+  #sheet .issuer { text-align: center; color: #333; margin-bottom: 14px; }
+  #sheet table { font-size: 13px; }
+  #sheet .sec { font-weight: 700; margin: 16px 0 6px; }
+  @media print {
+    body { background: #fff; }
+    #app { display: none; }
+    #sheetWrap { display: block !important; }
+    #sheet { padding: 0; border-radius: 0; }
+    .no-print { display: none !important; }
+    @page { size: A4 portrait; margin: 14mm; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>住宅ローン借入シミュレーター</h1>
+
+  <div class="card">
+    <h2>試算の入力</h2>
+    <label>氏名</label>
+    <input id="inName" type="text" placeholder="例：山田 太郎">
+    <div class="row2">
+      <div>
+        <label>年齢（歳）</label>
+        <input id="inAge" type="number" inputmode="numeric" placeholder="例：38">
+      </div>
+      <div>
+        <label>年収（万円）</label>
+        <input id="inIncome" type="number" inputmode="numeric" placeholder="例：500">
+      </div>
+    </div>
+
+    <label>他のローン（あれば）</label>
+    <div id="loanList"></div>
+    <div class="note" id="loanTotal"></div>
+    <button class="add" id="btnAddLoan" type="button">＋ ローンを追加</button>
+
+    <div style="margin-top:14px;">
+      <button class="cond-toggle" id="btnCond" type="button">計算条件変更</button>
+      <div class="cond" id="condPanel">
+        <div class="row2">
+          <div>
+            <label>審査金利（%）</label>
+            <input id="inScreening" type="number" step="0.01" inputmode="decimal" value="3">
+          </div>
+          <div>
+            <label>金利（%）</label>
+            <input id="inRate" type="number" step="0.01" inputmode="decimal" value="1.6">
+          </div>
+        </div>
+        <div class="row2">
+          <div>
+            <label>返済負担率（%）</label>
+            <input id="inBurden" type="number" step="0.1" inputmode="decimal" value="35">
+          </div>
+          <div>
+            <label>完済時年齢（歳）</label>
+            <input id="inPayoff" type="number" inputmode="numeric" value="80">
+          </div>
+        </div>
+        <div class="note">借入可能額は審査金利（初期値3%）で逆算します。借りたい金額の毎月の返済額は金利（初期値1.6%）で計算します。返済負担率は年収500万円未満で30%・500万円以上で35%を自動で設定します（この欄を手で変えると手入力が優先されます）。</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="result"></div>
+</div>
+
+<div id="sheetWrap">
+  <div style="max-width:680px;margin:0 auto;padding:10px 14px;" class="no-print">
+    <button class="primary" id="btnPrint" type="button">PDFで保存（印刷）</button>
+    <button class="add" id="btnCloseSheet" type="button">閉じる</button>
+  </div>
+  <div style="max-width:760px;margin:0 auto;padding:0 14px 30px;">
+    <div id="sheet"></div>
+  </div>
+</div>
+<script>
+"use strict";
+// 各社の金利（2026年12月22日収集分）
+var RATES = [
+  { name: "鹿児島銀行", teiritsu: true, variable: 1.60, fixed10: 3.35, flat35: 3.85, date: "2026年12月1日現在", note: "変動金利は定率型で表示しています。「プレミアムプラン」があり、金利が優遇されます。" },
+  { name: "南日本銀行", variable: 1.65, fixed10: 2.95, flat35: 3.85, date: "2026年12月4日現在", note: "「プレミアムプラン」があり、金利が優遇されます。" },
+  { name: "宮崎銀行", variable: 1.66, fixed10: 3.45, flat35: 3.85, date: "2026年12月1日現在", note: "「プレミアムプラン」があり、金利が優遇されます。" },
+  { name: "九州ろうきん", variable: 1.90, fixed10: 3.70, flat35: 4.07, date: "2026年12月1日現在", note: "条件達成で金利優遇があり、最大0.6％の金利優遇があります。" },
+  { name: "JA鹿児島みらい", variable: 1.55, fixed10: 2.65, flat35: null, date: "令和8年12月現在", note: "" },
+  { name: "SBI新生銀行", variable: 1.66, fixed10: 3.63, flat35: null, date: "2026年12月1日現在", note: "" }
+];
+var RATE_LABEL = "金利情報（2026年12月22日収集分）";
+
+var burdenTouched = false;
+var loanStr = "";
+var skeletonBuilt = false;
+
+function $(id) { return document.getElementById(id); }
+function num(id) { var v = parseFloat($(id).value); return isNaN(v) ? null : v; }
+function yen(n) { return "¥" + Math.round(n).toLocaleString("ja-JP"); }
+function manYen(yenVal) { return (yenVal / 10000).toLocaleString("ja-JP") + "万円"; }
+function fmtTerm(months) {
+  var y = Math.floor(months / 12), m = months % 12;
+  return y + "年" + (m > 0 ? m + "か月" : "");
+}
+function monthlyPayment(P, pct, months) {
+  var r = pct / 100 / 12;
+  if (months <= 0) return 0;
+  if (r === 0) return P / months;
+  return P * r / (1 - Math.pow(1 + r, -months));
+}
+function maxPrincipalScheduled(months, pct, capacity, deductions) {
+  var r = pct / 100 / 12, pv = 0, m, d, net;
+  for (m = 1; m <= months; m++) {
+    net = capacity;
+    for (d = 0; d < deductions.length; d++) {
+      if (m <= deductions[d].months) net -= deductions[d].monthly;
+    }
+    pv += (r === 0) ? net : net / Math.pow(1 + r, m);
+  }
+  return pv;
+}
+function effectiveMonths(years) {
+  var nominal = years * 12;
+  var age = num("inAge"), payoff = num("inPayoff");
+  if (age !== null && payoff !== null) {
+    var cap = Math.floor((payoff - age) * 12);
+    return Math.max(Math.min(nominal, cap), 0);
+  }
+  return nominal;
+}
+function getLoans() {
+  var loans = [];
+  var rows = document.querySelectorAll(".loan-row");
+  rows.forEach(function (row) {
+    var name = row.querySelector(".l-name").value.trim();
+    var monthly = parseFloat(row.querySelector(".l-monthly").value);
+    var years = parseFloat(row.querySelector(".l-years").value);
+    loans.push({ name: name, monthly: isNaN(monthly) ? 0 : monthly, years: isNaN(years) ? null : years });
+  });
+  return loans;
+}
+function addLoanRow() {
+  var div = document.createElement("div");
+  div.className = "loan-row";
+  div.innerHTML = '<button type="button" class="del">削除</button>' +
+    '<label style="margin-top:0;">内容</label>' +
+    '<input class="l-name" type="text" placeholder="例：自動車ローン">' +
+    '<div class="row2"><div><label>毎月の返済額（円）</label>' +
+    '<input class="l-monthly" type="number" inputmode="numeric" placeholder="例：30000"></div>' +
+    '<div><label>残りの返済年数（年）</label>' +
+    '<input class="l-years" type="number" inputmode="numeric" placeholder="例：3"></div></div>';
+  div.querySelector(".del").addEventListener("click", function () { div.remove(); compute(true); });
+  $("loanList").appendChild(div);
+}
+
+var lastCalc = null;
+
+function compute(rebuild) {
+  var incomeMan = num("inIncome");
+  var result = $("result");
+  if (incomeMan === null || incomeMan <= 0) {
+    result.innerHTML = '<div class="card empty">年収を入力すると、借入可能額と35年・40年ローンの返済額がここに表示されます。結果が出ると、下に試算書のプレビューボタンが現れます。</div>';
+    skeletonBuilt = false; lastCalc = null;
+    $("loanTotal").textContent = "";
+    return;
+  }
+  if (!burdenTouched) {
+    $("inBurden").value = incomeMan < 500 ? "30" : "35";
+  }
+  var burden = num("inBurden"); if (burden === null) burden = 35;
+  var screening = num("inScreening"); if (screening === null) screening = 3;
+  var rate = num("inRate"); if (rate === null) rate = 1.6;
+  var payoff = num("inPayoff"); if (payoff === null) payoff = 80;
+  var age = num("inAge");
+
+  var incomeYen = incomeMan * 10000;
+  var capacity = incomeYen * burden / 100 / 12;
+
+  var loans = getLoans();
+  var deductions = [];
+  var loanMonthlyTotal = 0;
+  loans.forEach(function (l) {
+    if (l.monthly > 0) {
+      loanMonthlyTotal += l.monthly;
+      deductions.push({ monthly: l.monthly, months: (l.years !== null && l.years > 0) ? Math.round(l.years * 12) : Infinity });
+    }
+  });
+  $("loanTotal").textContent = loanMonthlyTotal > 0 ? "他のローンの返済合計：月" + yen(loanMonthlyTotal) : "";
+
+  var months35 = effectiveMonths(35);
+  var months40 = effectiveMonths(40);
+  var monthsLong = months40;
+  var forty = months40 >= 480;
+  var dual = forty || monthsLong > months35;
+
+  function capFor(months) { return maxPrincipalScheduled(months, screening, capacity, deductions); }
+  var capRaw = forty ? capFor(months40) : capFor(monthsLong);
+  var cap = Math.max(Math.floor(capRaw / 10000) * 10000, 0);
+
+  var loanAuto = false;
+  var loan = cap;
+  if (loanStr !== "") {
+    var lv = parseFloat(loanStr);
+    if (!isNaN(lv) && lv > 0) { loan = lv * 10000; loanAuto = false; } else { loanAuto = true; }
+  } else { loanAuto = true; }
+
+  var terms = [];
+  if (dual) {
+    terms.push({ label: "35年", months: months35, longest: false });
+    terms.push({ label: forty ? "40年" : "最長" + fmtTerm(monthsLong), months: monthsLong, longest: true });
+  } else {
+    terms.push({ label: fmtTerm(monthsLong), months: monthsLong, longest: true });
+  }
+
+  lastCalc = {
+    incomeMan: incomeMan, burden: burden, screening: screening, rate: rate, payoff: payoff, age: age,
+    capacity: capacity, loans: loans, loanMonthlyTotal: loanMonthlyTotal,
+    months35: months35, months40: months40, monthsLong: monthsLong, forty: forty, dual: dual,
+    cap: cap, loan: loan, loanAuto: loanAuto, terms: terms,
+    name: $("inName").value.trim()
+  };
+
+  if (!skeletonBuilt || rebuild) {
+    result.innerHTML =
+      '<div class="card"><h2>借入可能額の目安</h2><div id="capArea"></div></div>' +
+      '<div class="card"><h2>融資希望金額</h2>' +
+      '<input id="inLoanAmount" type="number" inputmode="numeric" placeholder="万円">' +
+      '<div class="note" id="loanNote"></div></div>' +
+      '<div class="card"><h2>返済額の目安</h2><div id="loanCards"></div></div>' +
+      '<div class="card"><h2>各社の金利と返済額の目安</h2><div id="bankArea"></div></div>' +
+      '<button class="primary" id="btnPreview" type="button">試算書をプレビューする</button>';
+    skeletonBuilt = true;
+    var la = $("inLoanAmount");
+    la.value = loanStr;
+    la.addEventListener("input", function () { loanStr = la.value; compute(false); });
+    $("btnPreview").addEventListener("click", function () {
+      renderSheet();
+      $("sheetWrap").classList.add("open");
+      $("sheetWrap").scrollIntoView({ behavior: "smooth" });
+    });
+  }
+  renderAmounts();
+}
+
+function renderAmounts() {
+  var c = lastCalc; if (!c) return;
+  var capLabel = c.forty ? "40年返済の場合" : "最長" + fmtTerm(c.monthsLong) + "返済の場合";
+  var capMonths = c.forty ? c.months40 : c.monthsLong;
+  $("capArea").innerHTML =
+    '<div class="big">' + manYen(c.cap) + '</div>' +
+    '<div class="cap-label">' + capLabel + '</div>' +
+    '<div class="cap-label">借入期間：' + fmtTerm(capMonths) + '（' + capMonths + '回）</div>' +
+    (c.forty ? '' : '<div class="note">完済時年齢（' + c.payoff + '歳）までに収まる最長期間で計算しています。</div>');
+
+  $("loanNote").textContent =
+    (c.loanAuto ? "未入力のため、借入可能額で試算しています。" : "") +
+    "試算中の借入額：" + manYen(c.loan) + "／金利" + c.rate + "%・元利均等返済・ボーナス返済なし";
+
+  var html = '<div class="loan-cards">';
+  c.terms.forEach(function (t) {
+    var mp = monthlyPayment(c.loan, c.rate, t.months);
+    var total = mp * t.months;
+    html += '<div class="loan-card"><div class="term">' + t.label + (t.longest && !c.forty ? '<span class="tag">最長</span>' : '') + '</div>' +
+      '<div class="sub">' + fmtTerm(t.months) + '（' + t.months + '回）</div>' +
+      '<div class="monthly">' + yen(mp) + '</div>' +
+      '<div class="sub">総返済額：' + yen(total) + '<br>うち利息：' + yen(total - c.loan) + '</div></div>';
+  });
+  html += '</div><div class="note">この試算は目安です。実際の審査結果とは異なります。</div>';
+  $("loanCards").innerHTML = html;
+
+  var b = '<table><tr><th>金融機関</th><th>変動金利</th><th>35年 月々</th>' +
+    (c.dual ? '<th>' + (c.forty ? '40年' : '最長') + ' 月々</th>' : '') +
+    '<th>10年固定</th><th>フラット35</th></tr>';
+  RATES.forEach(function (r) {
+    b += '<tr><td>' + r.name + (r.teiritsu ? '（定率型）' : '') + '<br><span class="bank-date">' + r.date + '</span></td>';
+    if (r.variable === null) {
+      b += '<td colspan="' + (c.dual ? 3 : 2) + '">金利が未確認のため、返済額は表示できません</td>';
+    } else {
+      b += '<td>' + r.variable.toFixed(2) + '%</td>' +
+        '<td>' + yen(monthlyPayment(c.loan, r.variable, c.months35)) + '</td>' +
+        (c.dual ? '<td>' + yen(monthlyPayment(c.loan, r.variable, c.monthsLong)) + '</td>' : '');
+    }
+    b += '<td>' + (r.fixed10 !== null ? r.fixed10.toFixed(2) + '%' : '―') + '</td>' +
+      '<td>' + (r.flat35 !== null ? r.flat35.toFixed(2) + '%' : '―') + '</td></tr>';
+  });
+  b += '</table><div class="note">変動金利をそのまま固定として計算した目安です。出典：' + RATE_LABEL + '。この内容は試算書（PDF）にも載ります。</div>';
+  $("bankArea").innerHTML = b;
+}
+
+function renderSheet() {
+  var c = lastCalc; if (!c) return;
+  var now = new Date();
+  var dateStr = now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日";
+  var capMonths = c.forty ? c.months40 : c.monthsLong;
+  var capTermLabel = c.forty ? "40年返済（" + c.months40 + "回）" : "最長 " + fmtTerm(c.monthsLong) + "（" + c.monthsLong + "回）";
+
+  var loansHtml;
+  var validLoans = c.loans.filter(function (l) { return l.monthly > 0; });
+  if (validLoans.length === 0) {
+    loansHtml = "なし";
+  } else {
+    loansHtml = validLoans.map(function (l) {
+      return (l.name || "ローン") + "：月々" + yen(l.monthly) + (l.years ? "（残り約" + l.years + "年）" : "（残り年数 未入力）");
+    }).join("<br>") + "<br>合計：月々" + yen(c.loanMonthlyTotal) + "（それぞれの残りの返済期間だけ差し引いて計算しています）";
+  }
+
+  var repayRows = "";
+  var cols = c.terms;
+  var head = "<tr><th></th>" + cols.map(function (t) { return "<th>" + t.label + "ローン（" + t.months + "回）</th>"; }).join("") + "</tr>";
+  function rowVals(fn) { return cols.map(function (t) { return "<td>" + fn(t) + "</td>"; }).join(""); }
+  repayRows = head +
+    "<tr><td>毎月の返済額</td>" + rowVals(function (t) { return yen(monthlyPayment(c.loan, c.rate, t.months)); }) + "</tr>" +
+    "<tr><td>総返済額</td>" + rowVals(function (t) { return yen(monthlyPayment(c.loan, c.rate, t.months) * t.months); }) + "</tr>" +
+    "<tr><td>うち利息</td>" + rowVals(function (t) { return yen(monthlyPayment(c.loan, c.rate, t.months) * t.months - c.loan); }) + "</tr>";
+
+  var bankRows = "";
+  RATES.forEach(function (r) {
+    bankRows += "<tr><td>" + r.name + (r.teiritsu ? "（定率型）" : "") + "</td>";
+    if (r.variable === null) {
+      bankRows += '<td colspan="3">金利が未確認のため、返済額は表示できません</td>';
+    } else {
+      bankRows += "<td>" + r.variable.toFixed(2) + "%</td>" +
+        "<td>" + yen(monthlyPayment(c.loan, r.variable, c.months35)) + "</td>" +
+        "<td>" + (c.dual ? yen(monthlyPayment(c.loan, r.variable, c.monthsLong)) : "―") + "</td>";
+    }
+    bankRows += "<td>" + (r.fixed10 !== null ? r.fixed10.toFixed(2) + "%" : "―") + "</td>" +
+      "<td>" + (r.flat35 !== null ? r.flat35.toFixed(2) + "%" : "―") + "</td></tr>";
+  });
+  var bankNotes = RATES.filter(function (r) { return r.note; }).map(function (r) { return r.name + "：" + r.note; }).join("<br>");
+  var bankDates = RATES.map(function (r) { return r.name + "：" + r.date; }).join("／");
+
+  $("sheet").innerHTML =
+    "<h2>住宅ローン借入試算書</h2>" +
+    '<div class="issuer">' + dateStr + "<br>ストックランド不動産（藤絹商事株式会社）</div>" +
+    "<table>" +
+    "<tr><td>お客様</td><td>" + (c.name ? c.name + " 様" : "―") + "</td></tr>" +
+    "<tr><td>年齢</td><td>" + (c.age !== null ? c.age + "歳" : "―") + "</td></tr>" +
+    "<tr><td>年収</td><td>" + c.incomeMan.toLocaleString("ja-JP") + "万円</td></tr>" +
+    "<tr><td>毎月の返済可能額</td><td>" + yen(c.capacity) + "（返済負担率" + c.burden + "%）</td></tr>" +
+    "<tr><td>他のローン</td><td>" + loansHtml + "</td></tr>" +
+    "</table>" +
+    '<div class="sec">計算条件</div>' +
+    "<div>借入可能額は審査金利" + c.screening + "%で逆算／返済額は金利" + c.rate + "%・固定として計算／元利均等返済／ボーナス返済なし／完済時年齢" + c.payoff + "歳まで</div>" +
+    '<div class="sec">借入可能額の目安</div>' +
+    "<table><tr><th>期間</th><th>金額</th></tr><tr><td>" + capTermLabel + "</td><td>" + manYen(c.cap) + "</td></tr></table>" +
+    (c.forty ? "" : '<div class="note">完済時年齢までに収まる最長期間で計算しているため、40年ローンは組めない計算です。</div>') +
+    '<div class="sec">融資希望金額（' + manYen(c.loan) + '）の場合の返済額</div>' +
+    "<table>" + repayRows + "</table>" +
+    '<div class="sec">各社の金利と返済額の目安</div>' +
+    "<table><tr><th>金融機関</th><th>変動金利</th><th>35年 毎月の返済額</th><th>" + (c.forty ? "40年" : "最長") + ' 毎月の返済額</th><th>10年固定</th><th>フラット35</th></tr>' +
+    bankRows + "</table>" +
+    '<div class="note">変動金利をそのまま固定として計算した目安です。金利情報の出典：' + RATE_LABEL + "<br>金利確認日：" + bankDates + (bankNotes ? "<br>" + bankNotes : "") + "</div>" +
+    '<div class="note">この試算は目安であり、実際の借入可能額・返済額は金融機関の審査により変わります。変動金利は将来変わることがあります。</div>' +
+    '<div style="text-align:right;margin-top:18px;">藤絹商事株式会社</div>';
+}
+
+$("btnAddLoan").addEventListener("click", function () { addLoanRow(); });
+$("btnCond").addEventListener("click", function () { $("condPanel").classList.toggle("open"); });
+$("inBurden").addEventListener("input", function () { burdenTouched = true; });
+$("btnPrint").addEventListener("click", function () { renderSheet(); window.print(); });
+$("btnCloseSheet").addEventListener("click", function () { $("sheetWrap").classList.remove("open"); });
+document.addEventListener("input", function (e) {
+  if (e.target && e.target.id === "inLoanAmount") return;
+  compute(false);
+});
+window.addEventListener("beforeprint", function () { renderSheet(); });
+compute(true);
+</script>
+</body>
+</html>
