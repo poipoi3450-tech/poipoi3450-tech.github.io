@@ -65,8 +65,6 @@
 
   <div class="card">
     <h2>試算の入力</h2>
-    <label>氏名</label>
-    <input id="inName" type="text" placeholder="例：山田 太郎">
     <div class="row2">
       <div>
         <label>年齢（歳）</label>
@@ -268,8 +266,7 @@ function compute(rebuild) {
     incomeMan: incomeMan, burden: burden, screening: screening, rate: rate, payoff: payoff, age: age,
     capacity: capacity, loans: loans, loanMonthlyTotal: loanMonthlyTotal,
     months35: months35, months40: months40, monthsLong: monthsLong, forty: forty, dual: dual,
-    cap: cap, loan: loan, loanAuto: loanAuto, terms: terms,
-    name: $("inName").value.trim()
+    cap: cap, loan: loan, loanAuto: loanAuto, terms: terms
   };
 
   if (!skeletonBuilt || rebuild) {
@@ -385,7 +382,6 @@ function renderSheet() {
     "<h2>住宅ローン借入試算書</h2>" +
     '<div class="issuer">' + dateStr + "<br>ストックランド不動産（藤絹商事株式会社）</div>" +
     "<table>" +
-    "<tr><td>お客様</td><td>" + (c.name ? c.name + " 様" : "―") + "</td></tr>" +
     "<tr><td>年齢</td><td>" + (c.age !== null ? c.age + "歳" : "―") + "</td></tr>" +
     "<tr><td>年収</td><td>" + c.incomeMan.toLocaleString("ja-JP") + "万円</td></tr>" +
     "<tr><td>毎月の返済可能額</td><td>" + yen(c.capacity) + "（返済負担率" + c.burden + "%）</td></tr>" +
@@ -472,7 +468,6 @@ function buildSheetCanvas() {
     loanLines.push("合計：月々" + yen(c.loanMonthlyTotal) + "（それぞれの残りの返済期間だけ差し引いて計算しています）");
   }
   var infoRows = [
-    ["お客様", c.name ? c.name + " 様" : "―"],
     ["年齢", c.age !== null ? c.age + "歳" : "―"],
     ["年収", c.incomeMan.toLocaleString("ja-JP") + "万円"],
     ["毎月の返済可能額", yen(c.capacity) + "（返済負担率" + c.burden + "%）"],
